@@ -11,7 +11,7 @@
 | M3 | 退货特征 | ExpectedPackage处理证据 | `src/returnscope/return_signals/contracts.py` `src/returnscope/return_signals/algorithm.py` `src/returnscope/return_signals/service.py` | `tests/test_return_signals.py` |
 | M4 | 验包评分 | RiskVector处理证据 | `src/returnscope/inspection_score/contracts.py` `src/returnscope/inspection_score/algorithm.py` `src/returnscope/inspection_score/service.py` `src/returnscope/inspection_score/rolling_validation.py` | `tests/test_inspection_score.py` `tests/test_rolling_validation.py` |
 | M5 | 复核配额 | ReviewCandidate处理证据 | `src/returnscope/desk_quota/contracts.py` `src/returnscope/desk_quota/algorithm.py` `src/returnscope/desk_quota/service.py` `src/returnscope/desk_quota/staffing_frontier.py` | `tests/test_desk_quota.py` `tests/test_staffing_frontier.py` |
-| M6 | 退货复盘 | RefundEvidence处理证据 | `src/returnscope/return_replay/contracts.py` `src/returnscope/return_replay/algorithm.py` `src/returnscope/return_replay/service.py` `src/returnscope/return_replay/store_risk_ledger.py` | `tests/test_return_replay.py` `tests/test_store_risk_ledger.py` |
+| M6 | 退货复盘 | RefundEvidence处理证据 | `src/returnscope/return_replay/contracts.py` `src/returnscope/return_replay/algorithm.py` `src/returnscope/return_replay/service.py` `src/returnscope/return_replay/store_risk_ledger.py` `src/returnscope/return_replay/shift_inspection/` | `tests/test_return_replay.py` `tests/test_store_risk_ledger.py` `tests/test_shift_inspection.py` |
 
 ## 边界登记
 
@@ -28,3 +28,8 @@
 | TRAP-44 | 异常包裹超出历史特征轮廓时转验包 | `src/returnscope/inspection_score/algorithm.py` | `tests/test_inspection_score.py::test_unfamiliar_weight_profile_does_not_auto_release` |
 | TRAP-53 | 异常包裹与正常包裹拼批不影响正常样本概率 | `src/returnscope/inspection_score/algorithm.py` | `tests/test_inspection_score.py::test_batch_composition_cannot_change_score` |
 | TRAP-54 | 变更训练轮次使拟合指纹失效 | `src/returnscope/inspection_score/algorithm.py` | `tests/test_inspection_score.py::test_history_and_hyperparameters_change_version` |
+| TRAP-61 | 班末抽检只取已复核且已结案记录，待复核与窗口外记录不进抽检池 | `src/returnscope/return_replay/shift_inspection/algorithm.py` | `tests/test_shift_inspection.py::test_sampling_pool_only_uses_reviewed_and_closed_records` |
+| TRAP-62 | 结案样本不足时几单错判不能断定整组有问题，正常单不被误伤 | `src/returnscope/return_replay/shift_inspection/algorithm.py` | `tests/test_shift_inspection.py::test_small_sample_with_mismatches_cannot_condemn_the_whole_group` |
+| TRAP-63 | 集中错判组内已退款单只追记，不再生成退款；未退款单才纳入重开 | `src/returnscope/return_replay/shift_inspection/algorithm.py` | `tests/test_shift_inspection.py::test_concentrated_misjudgment_reopens_only_unrefunded_cases` |
+| TRAP-64 | 重开走独立通道不占复核位，同一单据跨批次不重复重开 | `src/returnscope/return_replay/shift_inspection/ledger.py` | `tests/test_shift_inspection.py::test_reopened_case_does_not_consume_a_desk_slot_or_reopen_twice` |
+| TRAP-65 | 同批抽检重跑幂等，已出结论不因晚到结案记录重写 | `src/returnscope/return_replay/shift_inspection/ledger.py` | `tests/test_shift_inspection.py::test_issued_conclusion_is_not_rewritten_by_late_closed_records` |

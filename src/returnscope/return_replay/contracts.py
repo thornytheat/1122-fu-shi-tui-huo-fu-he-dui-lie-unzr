@@ -57,6 +57,7 @@ class RefundEvidence:
     reviewed: bool
     arrival: int
     closed: int
+    refunded: bool = False
 
 
 def parse(values: Mapping[str, Any]) -> RefundEvidence:
@@ -70,6 +71,8 @@ def parse(values: Mapping[str, Any]) -> RefundEvidence:
     reviewed = flag(values, 'reviewed', 'return_replay.reviewed')
     arrival = integer(values, 'arrival', 0, 10000000, 'return_replay.arrival')
     closed = integer(values, 'closed', 0, 10000000, 'return_replay.closed')
+    # 已退款标记为可选字段，缺省视为未退款，保持历史台账输入兼容。
+    refunded = flag(values, 'refunded', 'return_replay.refunded') if 'refunded' in values else False
     return RefundEvidence(
         rma=rma,
         shop=shop,
@@ -79,4 +82,5 @@ def parse(values: Mapping[str, Any]) -> RefundEvidence:
         reviewed=reviewed,
         arrival=arrival,
         closed=closed,
+        refunded=refunded,
     )

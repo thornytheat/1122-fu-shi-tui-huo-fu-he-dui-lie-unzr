@@ -3492,7 +3492,8 @@
       "mismatch": true,
       "reviewed": true,
       "arrival": 81,
-      "closed": 85
+      "closed": 85,
+      "refunded": true
     },
     {
       "rma": "RMA-0082",

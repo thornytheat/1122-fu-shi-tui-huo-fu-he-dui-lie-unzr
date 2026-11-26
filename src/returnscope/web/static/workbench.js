@@ -97,6 +97,74 @@ function openRecord(record) {
     byId('evidence').scrollIntoView({block:'nearest'});
 }
 
+const INSPECTION_VERDICTS = {
+    CONCENTRATED_MISJUDGMENT: '集中错判',
+    INSUFFICIENT_SAMPLE: '样本不足',
+    NORMAL: '正常',
+};
+
+const INSPECTION_DISPOSITIONS = {
+    REOPEN_CASE: '纳入重开',
+    FOLLOWUP_ONLY: '仅追记',
+};
+
+function renderShiftInspection(target, inspection) {
+    if (!inspection) return;
+    const panel = named('div', undefined, 'shift-inspection');
+    const heading = named('h3', `本期抽检结论 · 批次 ${inspection.batch_id}`);
+    panel.append(heading);
+
+    const summaryItems = [
+        ['抽检样本（已复核且已结案）', inspection.sample_size],
+        ['商品组', inspection.group_count],
+        ['纳入重开', inspection.reopen_count],
+        ['仅追记', inspection.followup_count],
+        ['重开金额（元）', (inspection.reopened_cents / 100).toFixed(2)],
+        ['占用复核位', inspection.desk_slots_consumed],
+    ];
+    const summaryList = named('dl', undefined, 'record-details');
+    summaryItems.forEach(([label, value]) => {
+        summaryList.append(named('dt', label), named('dd', value));
+    });
+    panel.append(summaryList);
+
+    const findingRows = inspection.group_findings.map((finding) => ({
+        group: finding.group,
+        sample_size: finding.sample_size,
+        mismatches: finding.mismatches,
+        mismatch_rate: `${(finding.mismatch_rate * 100).toFixed(1)}%`,
+        verdict: INSPECTION_VERDICTS[finding.verdict] ?? finding.verdict,
+        reopen_count: finding.reopen_count,
+        followup_count: finding.followup_count,
+    }));
+    panel.append(named('h4', '分组结论'));
+    renderTable(panel, findingRows, {
+        group: '商品组', sample_size: '结案样本', mismatches: '错判单',
+        mismatch_rate: '错判率', verdict: '结论', reopen_count: '重开', followup_count: '追记',
+    });
+
+    if (inspection.case_actions.length) {
+        const actionRows = inspection.case_actions.map((action) => ({
+            rma: action.rma,
+            shop: action.shop,
+            amount: (action.amount_cents / 100).toFixed(2),
+            refunded: action.refunded ? '是' : '否',
+            disposition: INSPECTION_DISPOSITIONS[action.disposition] ?? action.disposition,
+            reason: action.reason,
+        }));
+        panel.append(named('h4', '单条处置（重开不占复核位，已退款仅追记）'));
+        renderTable(panel, actionRows, {
+            rma: '申请编号', shop: '商品组', amount: '金额（元）',
+            refunded: '已退款', disposition: '处置', reason: '依据',
+        });
+    }
+
+    if (inspection.suppressed_reopen_count > 0) {
+        panel.append(named('p', `其中 ${inspection.suppressed_reopen_count} 单已在更早批次重开，本次仅追记，未重复占用通道。`, 'empty'));
+    }
+    target.append(panel);
+}
+
 function renderEvidence() {
     const selected = typeof selection === 'number' ? active?.stages[selection] : null;
     stageLinks.forEach((link, index) => {
@@ -115,6 +183,8 @@ function renderEvidence() {
     if (!selected) return;
     byId('evidence-heading').textContent = selected.title;
     byId('evidence-summary').textContent = selected.summary;
+    byId('stage-records').replaceChildren();
+    renderShiftInspection(byId('stage-records'), selected.shift_inspection);
     renderTable(byId('stage-records'), selected.records || [], selected.columns);
     if (selected.errors?.length) {
         const issues = named('details');

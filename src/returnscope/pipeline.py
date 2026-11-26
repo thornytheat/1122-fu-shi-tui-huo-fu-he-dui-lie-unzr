@@ -11,6 +11,9 @@ DEFAULT_CAPACITY = 9
 CLOSE = 140
 MODEL_CUTOFF = 102
 
+# 工作台级班末抽检台账：同一批次重跑幂等，已出结论不可变。
+shift_ledger = return_replay.ShiftInspectionLedger()
+
 
 def load_counter_statement():
     journal = Path(__file__).resolve().parents[2] / 'sample_data' / 'western_region_return_counter.json'
@@ -77,6 +80,11 @@ def run(capacity: int | None = None) -> dict:
     requests = [features_by_rma[entry['rma']] | entry | {'score': entry['score'] or 0} for entry in scores['records']]
     desk = desk_quota.evaluate(requests, capacity=capacity if capacity is not None else DEFAULT_CAPACITY)
     replay = return_replay.evaluate(source['settled'], as_of=CLOSE)
+    # 班末抽检：对象只取已复核且已结案记录，结论按批次幂等并锁定。
+    inspection = return_replay.run_shift_inspection(
+        source['settled'], shift_ledger, as_of=CLOSE,
+    )
+    replay['shift_inspection'] = inspection
     rows = compute_rows(source['requests'], linked['records'], scans['records'], desk['records'])
     states = Counter(row['status'] for row in rows)
     summaries = [
@@ -85,7 +93,8 @@ def run(capacity: int | None = None) -> dict:
         ('退货特征', '只以结算前历史估计商品称重误差', features),
         ('验包评分', '历史按结算顺序切为训练和校准两段', scores),
         ('复核配额', f"已派件 {states['已派复核']} 单，门店集中度受限", desk),
-        ('退货复盘', f"仅复核 {replay['records'][0]['settled']} 单已结单据", replay),
+        ('退货复盘', f"仅复核 {replay['records'][0]['settled']} 单已结单据；班末抽检重开 "
+                     f"{inspection['reopen_count']} 单、追记 {inspection['followup_count']} 单，占用复核位 0", replay),
     ]
     return {
         'reconciliation': {
@@ -95,13 +104,17 @@ def run(capacity: int | None = None) -> dict:
             'staffing_frontier': desk_quota.compare_desk_plans(requests),
             'location_review': return_replay.reconcile_counter_locations(source['settled'],as_of=CLOSE),
         },
+        'shift_inspection': inspection,
         'metrics': {'退货申请': len(rows), '可放行': states['放行推荐'], '本轮复核': states['已派复核'],
-                    '人工待处理': states['人工待处理'] + states['资料隔离']},
+                    '人工待处理': states['人工待处理'] + states['资料隔离'],
+                    '抽检重开': inspection['reopen_count'], '抽检追记': inspection['followup_count']},
         'columns': {'rma': '申请编号', 'shop': '原门店', 'category': '商品组', 'refund': '退款金额',
                     'confidence': '模型概率', 'place': '复核位', 'status': '当前处理', 'reason': '复核依据'},
         'rows': rows,
         'series': [{'label': f"{round(item['threshold']*100)}%", 'value': item['missed_cents']/100}
                    for item in replay['records'][1:]],
         'stages': [{'title': title, 'summary': summary, 'records': record['records'] + (unmatched if title == '换店去重' else []),
-                    'errors': record['errors']} for title, summary, record in summaries],
+                    'errors': record['errors'],
+                    **({'shift_inspection': record['shift_inspection']} if 'shift_inspection' in record else {})}
+                   for title, summary, record in summaries],
     }
